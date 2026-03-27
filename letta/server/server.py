@@ -661,8 +661,8 @@ class SyncServer(object):
         if request.llm_config is None and (
             request.model is not None or request.context_window_limit is not None or request.max_tokens is not None
         ):
+            agent = await self.agent_manager.get_agent_by_id_async(agent_id=agent_id, actor=actor)
             if request.model is None:
-                agent = await self.agent_manager.get_agent_by_id_async(agent_id=agent_id, actor=actor)
                 request.model = agent.llm_config.handle
             config_params = {
                 "handle": request.model,
@@ -672,6 +672,12 @@ class SyncServer(object):
             log_event(name="start get_llm_config_from_handle", attributes=config_params)
             request.llm_config = await self.get_llm_config_from_handle_async(actor=actor, **config_params)
             log_event(name="end get_llm_config_from_handle", attributes=config_params)
+
+            # If context_window_limit wasn't explicitly provided, preserve the
+            # agent's existing context_window so a model-only update doesn't
+            # silently clamp a user-configured value.
+            if request.context_window_limit is None and agent.llm_config and agent.llm_config.context_window:
+                request.llm_config.context_window = agent.llm_config.context_window
 
         # update with model_settings
         if request.model_settings is not None:
